@@ -1,0 +1,121 @@
+###Ejercicio 1. Modelos supervisados. Análisis de regresión múltiple
+A	partir	del	conjunto	de	datos	swiss del	paquete	datasets,	calculad	la	matriz	de	correlación	y,	a	partir	de	esta,	realizad	un	análisis	de	regresión	múltiple.	Razonad	los	resultados.	
+```{r}
+data(swiss)
+cor(swiss, method = "pearson")
+
+mrm_swiss <- lm(Fertility ~ Agriculture + Examination + Education +
+                  Catholic + Infant.Mortality, data = swiss)
+
+summary(mrm_swiss)
+```
+El	 modelo	 anterior	 generado,	 una	 vez	 que	 hemos	 supuesto	 todas	 las	 variables	como	predictores,	 resulta	 un	 coeficiente	 de	 determinación	 Multiple	 R-squared bastante	 alto	(0.7067)	y	el	p-value	también	es	significativo.	Ahora,	de	entre	todos	los	predictores	posibles,	deberíamos	seleccionar	los	mejores.	Para	ello,	hacemos	lo	siguiente:
+```{r}
+step(object=mrm_swiss,direction ="both", trace=1)
+
+mrm_final <- step(mrm_swiss, direction = "both", trace = 0)
+summary(mrm_final)
+```
+
+
+###Ejercicio 2. Modelos supervisados. Modelo de clasificación SVM
+A	 partir	 del	 conjunto	 de	 datos	 Pima.tr del	 paquete	MASS que	 hace	 referencia	 a	datos	 de	diabetes	 de	 pacientes	 indias,	 realizad	 un	 modelo	 de	 clasificación	 SVM y	realizad	 una	clasificación	de	pacientes	para	predecir	si	están en	riesgo	de	padecer	diabetes.	Para	realizar	este	ejercicio	utilizad	el	paquete	kernlab	para	entrenar	el	modelo	SVM.	
+```{r}
+library(MASS)
+data(Pima.tr)
+
+# Dividimos los datos en conjuntos de entrenamiento y prueba
+set.seed(1)
+library(caTools)
+split <- sample.split(Pima.tr$type, SplitRatio = 0.5)
+Pima_train <- Pima.tr[split,]
+Pima_test <- Pima.tr[!split,]
+
+# Entrenamos un modelo de clasificación (SVM)
+library(kernlab)
+modelo_svm <- ksvm(type ~ ., data = Pima_train)
+
+# Realizar predicciones en el conjunto de prueba
+predicciones_svm <- predict(modelo_svm, newdata = Pima_test)
+
+# Calcular la matriz de confusión
+confusion_matriz <- table(Real = Pima_test$type, Predicción = predicciones_svm)
+confusion_matriz
+
+# Calcular la precisión
+precision <- sum(diag(confusion_matriz)) / sum(confusion_matriz)
+cat("Accuracy del modelo SVM:", precision, "\n")
+```
+
+###Ejercicio 3. Modelos no supervisados. PCA 
+A	partir	del	conjunto	de	datos	Iris,	se	pide	realizar	un	análisis	de	componentes	centrado,	por	ejemplo,	en	las	medidas	de	longitud	y	ancho	del	sépalo	y	el	pétalo.	
+```{r}
+data("iris")
+
+# Consideramos solo las columnas numéricas y eliminamos alguna información no relevante
+estandarizar_datos_iris <- scale(iris[,sapply(iris,is.numeric)])
+
+# Aplicamos PCA
+pca_resultado <- prcomp(estandarizar_datos_iris)
+
+# Resumen de la varianza explicada por cada variable
+summary(pca_resultado)
+
+# Representamos la varianza explicada por cada componente
+plot(pca_resultado)
+cargos <- pca_resultado$rotation
+cargos
+```
+
+###Ejercicio 4. Agrupamiento jerárquico. Agrupamiento jerárquico aglomerativo
+Realizad	 un	 agrupamiento	 jerárquico	 aglomerativo	 con	 el	 paquete	 de	 datos	 birthwt del	paquete	MASS.	
+```{r}
+data("birthwt")
+
+# Realizamos agrupamiento jerárquico aglomerativo
+dist_birthwt <- dist(birthwt) # Calcular la matriz de distancias
+hc_aglomerativo <- hclust(dist_birthwt, method = "complete")
+
+# Representamos el dendrograma
+plot(hc_aglomerativo, labels = FALSE, hang = -1,
+     main = "Dendrograma de Agrupamiento Jerárquico Aglomerativo")
+```
+
+###Ejercicio 5. Agrupamiento jerárquico. Agrupamiento jerárquico divisivo
+Realizad	un	agrupamiento	jerárquico	divisivo	con	el	paquete	de	datos	birthwt del	paquete	MASS.	
+```{r}
+data("birthwt")
+library(cluster)
+
+# Realizamos agrupamiento jerárquico divisimo
+hc_div<-diana(birthwt) ##calculamos los clústeres jerárquicos
+pltree(hc_div,labels = FALSE,hang=-1,main="Dendrograma de Diana") ##representamos el dendrograma
+hc_div$dc ##calculamos el coeficiente de división
+```
+
+###Ejercicio 6. Agrupamiento jerárquico. Agrupamiento jerárquico aglomerativo
+Realizad	 un	 agrupamiento	 jerárquico	 de	 tipo	 aglomerativo	 para	 el	 conjunto	 de	 datos melanoma del	paquete	MASS.	
+```{r}
+data("Melanoma")
+
+#Realizar agrupamiento jerárquico aglomerativo
+hc_aglomerativo <- agnes(Melanoma, method = "complete")
+
+#Representar el dendograma 
+pltree(hc_aglomerativo, labels = FALSE, hang = -1,
+     main ="Dendograma de Agrupamiento Jerárquico Aglomerativo")
+
+#Calcular el coeficiente de aglomeración
+hc_aglomerativo$ac 
+
+```
+
+###Ejercicio 7. Agrupamiento jerárquico. Agrupamiento jerárquico divisivo
+Realizad	 un	 agrupamiento	 jerárquico	 de	 tipo	 aglomerativo	 para	 el	 conjunto	 de	 datos	melanoma del	paquete	MASS.	
+```{r}
+# Realizamos agrupamiento jerárquico divisimo
+hc_div<-diana(Melanoma) ##calculamos los clústeres jerárquicos
+pltree(hc_div,labels = FALSE,hang=-1,main="Dendrograma de Diana") ##representamos el dendrograma
+hc_div$dc ##calculamos el coeficiente de división
+```
+
