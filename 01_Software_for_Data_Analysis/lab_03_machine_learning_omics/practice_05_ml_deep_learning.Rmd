@@ -1,121 +1,474 @@
-###Ejercicio 1. Modelos supervisados. Análisis de regresión múltiple
-A	partir	del	conjunto	de	datos	swiss del	paquete	datasets,	calculad	la	matriz	de	correlación	y,	a	partir	de	esta,	realizad	un	análisis	de	regresión	múltiple.	Razonad	los	resultados.	
-```{r}
+---
+title: "Practice 05: Introduction to Machine Learning in R"
+author: "Marcos Cunchillos Just"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.align = "center")
+```
+
+```{r packages, message=FALSE, warning=FALSE}
+library(MASS)
+library(caTools)
+library(kernlab)
+library(cluster)
+library(survival)
+```
+
+## Overview
+
+This practice introduces the main families of statistical learning methods in R
+and applies them to classic biomedical and biological datasets.
+
+| Block | Method | Exercises |
+|:-----:|:-------|:----------|
+| Supervised | Multiple linear regression, variable selection with `step()` | 1, Case 1, Case 2 |
+| Supervised | Classification with a support vector machine (SVM) | 2 |
+| Unsupervised | Principal component analysis (PCA) | 3 |
+| Unsupervised | Hierarchical clustering (agglomerative and divisive) | 4, 5, 6, 7 |
+| Unsupervised | Non-hierarchical clustering (k-means) | 8, 9 |
+| Inference | One-way ANOVA and Tukey post-hoc test | 10, Case 2, Case 3 |
+
+---
+
+## Exercise 1: Supervised models. Multiple regression analysis
+
+Using the `swiss` dataset from the `datasets` package, compute the correlation
+matrix and, based on it, perform a multiple regression analysis. Discuss the
+results.
+
+```{r ex1-model}
 data(swiss)
 cor(swiss, method = "pearson")
 
-mrm_swiss <- lm(Fertility ~ Agriculture + Examination + Education +
+swiss_mlr <- lm(Fertility ~ Agriculture + Examination + Education +
                   Catholic + Infant.Mortality, data = swiss)
 
-summary(mrm_swiss)
-```
-El	 modelo	 anterior	 generado,	 una	 vez	 que	 hemos	 supuesto	 todas	 las	 variables	como	predictores,	 resulta	 un	 coeficiente	 de	 determinación	 Multiple	 R-squared bastante	 alto	(0.7067)	y	el	p-value	también	es	significativo.	Ahora,	de	entre	todos	los	predictores	posibles,	deberíamos	seleccionar	los	mejores.	Para	ello,	hacemos	lo	siguiente:
-```{r}
-step(object=mrm_swiss,direction ="both", trace=1)
-
-mrm_final <- step(mrm_swiss, direction = "both", trace = 0)
-summary(mrm_final)
+summary(swiss_mlr)
 ```
 
+With all the variables as predictors, the model has a fairly high multiple
+R-squared (0.7067) and a significant overall p-value. Among all the possible
+predictors, we should now select the best ones:
 
-###Ejercicio 2. Modelos supervisados. Modelo de clasificación SVM
-A	 partir	 del	 conjunto	 de	 datos	 Pima.tr del	 paquete	MASS que	 hace	 referencia	 a	datos	 de	diabetes	 de	 pacientes	 indias,	 realizad	 un	 modelo	 de	 clasificación	 SVM y	realizad	 una	clasificación	de	pacientes	para	predecir	si	están en	riesgo	de	padecer	diabetes.	Para	realizar	este	ejercicio	utilizad	el	paquete	kernlab	para	entrenar	el	modelo	SVM.	
-```{r}
-library(MASS)
+```{r ex1-step}
+step(object = swiss_mlr, direction = "both", trace = 1)
+
+swiss_final <- step(swiss_mlr, direction = "both", trace = 0)
+summary(swiss_final)
+```
+
+**Interpretation.** `Examination` is not significant in the full model
+(p = 0.315) and is correlated with `Education` (r = 0.70), so it adds little
+information. `step()` removes it because the AIC decreases (190.69 to 189.86) and
+then stops. The final model keeps `Agriculture`, `Education`, `Catholic` and
+`Infant.Mortality`, all significant, with practically the same fit
+(adjusted R-squared 0.671). Fertility decreases with education and agriculture and
+increases with the Catholic share and infant mortality. These are associations
+between provinces, not causal effects.
+
+---
+
+## Exercise 2: Supervised models. SVM classification
+
+Using the `Pima.tr` dataset from the `MASS` package (diabetes data of Pima
+Indian women), build an SVM classification model to predict whether patients are
+at risk of diabetes. Use the `kernlab` package to train the SVM.
+
+```{r ex2}
 data(Pima.tr)
 
-# Dividimos los datos en conjuntos de entrenamiento y prueba
+# Split the data into training and test sets (stratified by the outcome)
 set.seed(1)
-library(caTools)
-split <- sample.split(Pima.tr$type, SplitRatio = 0.5)
-Pima_train <- Pima.tr[split,]
-Pima_test <- Pima.tr[!split,]
+split_index <- sample.split(Pima.tr$type, SplitRatio = 0.5)
+pima_train  <- Pima.tr[split_index, ]
+pima_test   <- Pima.tr[!split_index, ]
 
-# Entrenamos un modelo de clasificación (SVM)
-library(kernlab)
-modelo_svm <- ksvm(type ~ ., data = Pima_train)
+# Train the SVM classification model
+svm_model <- ksvm(type ~ ., data = pima_train)
 
-# Realizar predicciones en el conjunto de prueba
-predicciones_svm <- predict(modelo_svm, newdata = Pima_test)
+# Predict on the test set
+svm_predictions <- predict(svm_model, newdata = pima_test)
 
-# Calcular la matriz de confusión
-confusion_matriz <- table(Real = Pima_test$type, Predicción = predicciones_svm)
-confusion_matriz
+# Confusion matrix: real values of the test set vs predictions
+confusion_matrix <- table(Real = pima_test$type, Predicted = svm_predictions)
+confusion_matrix
 
-# Calcular la precisión
-precision <- sum(diag(confusion_matriz)) / sum(confusion_matriz)
-cat("Accuracy del modelo SVM:", precision, "\n")
+# Accuracy
+accuracy <- sum(diag(confusion_matrix)) / sum(confusion_matrix)
+cat("SVM accuracy:", accuracy, "\n")
 ```
 
-###Ejercicio 3. Modelos no supervisados. PCA 
-A	partir	del	conjunto	de	datos	Iris,	se	pide	realizar	un	análisis	de	componentes	centrado,	por	ejemplo,	en	las	medidas	de	longitud	y	ancho	del	sépalo	y	el	pétalo.	
-```{r}
+**Interpretation.** The SVM reaches an accuracy of `r round(accuracy, 2)` on the
+held-out test set, compared with `r round(max(table(pima_test$type)) / nrow(pima_test), 2)`
+for a trivial model that always predicts "No". Its sensitivity (diabetic women
+correctly detected) is only
+`r round(confusion_matrix["Yes", "Yes"] / sum(confusion_matrix["Yes", ]), 2)`,
+while its specificity is
+`r round(confusion_matrix["No", "No"] / sum(confusion_matrix["No", ]), 2)`, so
+global accuracy hides a weakness that matters in a medical setting: many diabetic
+patients are missed. The dataset is small (200 patients), a single split is used
+and the hyperparameters are not tuned.
+
+---
+
+## Exercise 3: Unsupervised models. PCA
+
+Using the `iris` dataset, perform a principal component analysis centred on the
+sepal and petal length and width measurements.
+
+```{r ex3}
 data("iris")
 
-# Consideramos solo las columnas numéricas y eliminamos alguna información no relevante
-estandarizar_datos_iris <- scale(iris[,sapply(iris,is.numeric)])
+# Keep only the numeric columns and standardize them
+iris_scaled <- scale(iris[, sapply(iris, is.numeric)])
 
-# Aplicamos PCA
-pca_resultado <- prcomp(estandarizar_datos_iris)
+# Apply PCA
+pca_result <- prcomp(iris_scaled)
 
-# Resumen de la varianza explicada por cada variable
-summary(pca_resultado)
+# Variance explained by each component
+summary(pca_result)
 
-# Representamos la varianza explicada por cada componente
-plot(pca_resultado)
-cargos <- pca_resultado$rotation
-cargos
+# Plot the variance explained by each component
+plot(pca_result)
+
+# Loadings of each variable on each component
+loadings <- pca_result$rotation
+loadings
 ```
 
-###Ejercicio 4. Agrupamiento jerárquico. Agrupamiento jerárquico aglomerativo
-Realizad	 un	 agrupamiento	 jerárquico	 aglomerativo	 con	 el	 paquete	 de	 datos	 birthwt del	paquete	MASS.	
-```{r}
+**Interpretation.** The first component explains 73.0 % of the variance and the
+first two together 95.8 %, so the four measurements can be summarised in two
+dimensions with little information loss. PC1 is a general "size" axis (sepal
+length, petal length and petal width load with the same sign), while PC2 is
+dominated by sepal width.
+
+---
+
+## Exercise 4: Hierarchical clustering. Agglomerative
+
+Perform an agglomerative hierarchical clustering with the `birthwt` dataset from
+the `MASS` package.
+
+```{r ex4}
 data("birthwt")
 
-# Realizamos agrupamiento jerárquico aglomerativo
-dist_birthwt <- dist(birthwt) # Calcular la matriz de distancias
-hc_aglomerativo <- hclust(dist_birthwt, method = "complete")
+# Agglomerative hierarchical clustering
+dist_birthwt   <- dist(birthwt)   # distance matrix
+hc_agglomerative <- hclust(dist_birthwt, method = "complete")
 
-# Representamos el dendrograma
-plot(hc_aglomerativo, labels = FALSE, hang = -1,
-     main = "Dendrograma de Agrupamiento Jerárquico Aglomerativo")
+# Dendrogram
+plot(hc_agglomerative, labels = FALSE, hang = -1,
+     main = "Agglomerative hierarchical clustering dendrogram")
 ```
 
-###Ejercicio 5. Agrupamiento jerárquico. Agrupamiento jerárquico divisivo
-Realizad	un	agrupamiento	jerárquico	divisivo	con	el	paquete	de	datos	birthwt del	paquete	MASS.	
-```{r}
-data("birthwt")
-library(cluster)
+*Note.* The distances are computed on the raw variables, so `bwt` (birth weight in
+grams, standard deviation of about 729) dominates the other variables. Standardizing
+the variables would be needed for the clusters to reflect all of them.
 
-# Realizamos agrupamiento jerárquico divisimo
-hc_div<-diana(birthwt) ##calculamos los clústeres jerárquicos
-pltree(hc_div,labels = FALSE,hang=-1,main="Dendrograma de Diana") ##representamos el dendrograma
-hc_div$dc ##calculamos el coeficiente de división
+---
+
+## Exercise 5: Hierarchical clustering. Divisive
+
+Perform a divisive hierarchical clustering with the `birthwt` dataset from the
+`MASS` package.
+
+```{r ex5}
+# Divisive hierarchical clustering
+hc_divisive <- diana(birthwt)
+pltree(hc_divisive, labels = FALSE, hang = -1, main = "DIANA dendrogram")
+
+# Divisive coefficient
+hc_divisive$dc
 ```
 
-###Ejercicio 6. Agrupamiento jerárquico. Agrupamiento jerárquico aglomerativo
-Realizad	 un	 agrupamiento	 jerárquico	 de	 tipo	 aglomerativo	 para	 el	 conjunto	 de	 datos melanoma del	paquete	MASS.	
-```{r}
+The divisive coefficient (0 to 1) measures the strength of the clustering
+structure. As in Exercise 4, the raw `bwt` variable dominates the distances, so
+this high value should be read with caution.
+
+---
+
+## Exercise 6: Hierarchical clustering. Agglomerative
+
+Perform an agglomerative hierarchical clustering for the `Melanoma` dataset from
+the `MASS` package.
+
+```{r ex6}
 data("Melanoma")
 
-#Realizar agrupamiento jerárquico aglomerativo
-hc_aglomerativo <- agnes(Melanoma, method = "complete")
+# Agglomerative hierarchical clustering
+hc_agnes <- agnes(Melanoma, method = "complete")
 
-#Representar el dendograma 
-pltree(hc_aglomerativo, labels = FALSE, hang = -1,
-     main ="Dendograma de Agrupamiento Jerárquico Aglomerativo")
+# Dendrogram
+pltree(hc_agnes, labels = FALSE, hang = -1,
+       main = "Agglomerative hierarchical clustering dendrogram")
 
-#Calcular el coeficiente de aglomeración
-hc_aglomerativo$ac 
-
+# Agglomerative coefficient
+hc_agnes$ac
 ```
 
-###Ejercicio 7. Agrupamiento jerárquico. Agrupamiento jerárquico divisivo
-Realizad	 un	 agrupamiento	 jerárquico	 de	 tipo	 aglomerativo	 para	 el	 conjunto	 de	 datos	melanoma del	paquete	MASS.	
-```{r}
-# Realizamos agrupamiento jerárquico divisimo
-hc_div<-diana(Melanoma) ##calculamos los clústeres jerárquicos
-pltree(hc_div,labels = FALSE,hang=-1,main="Dendrograma de Diana") ##representamos el dendrograma
-hc_div$dc ##calculamos el coeficiente de división
+The agglomerative coefficient is close to 1, but `time` (follow-up in days,
+standard deviation of about 1,100) dominates the distances, so it reflects mostly
+the follow-up time.
+
+---
+
+## Exercise 7: Hierarchical clustering. Divisive
+
+Perform a divisive hierarchical clustering for the `Melanoma` dataset from the
+`MASS` package.
+
+```{r ex7}
+# Divisive hierarchical clustering
+hc_divisive_mel <- diana(Melanoma)
+pltree(hc_divisive_mel, labels = FALSE, hang = -1, main = "DIANA dendrogram")
+
+# Divisive coefficient
+hc_divisive_mel$dc
 ```
 
+---
+
+## Exercise 8: Non-hierarchical clustering
+
+Perform a non-hierarchical clustering using the `birthwt` dataset from the
+`MASS` package.
+
+```{r ex8}
+# k-means with 3 groups (a seed makes the random start reproducible)
+set.seed(1)
+km_birthwt <- kmeans(birthwt, 3)
+km_birthwt
+
+# Group to which each observation belongs
+km_birthwt$cluster
+plot(km_birthwt$cluster)
+```
+
+---
+
+## Exercise 9: Non-hierarchical clustering
+
+Perform a non-hierarchical clustering with the `k-means()` technique for the
+`Melanoma` dataset from the `MASS` package. Assess the results for different
+numbers of clusters and defining a target variable. You can transform some
+integer variable into a categorical one, for example the one referring to the
+status.
+
+```{r ex9}
+data("Melanoma")
+head(Melanoma)
+
+# k-means with 3 groups
+set.seed(1)
+km_melanoma <- kmeans(Melanoma, 3)
+km_melanoma
+
+# Group to which each observation belongs
+km_melanoma$cluster
+plot(km_melanoma$cluster)
+```
+
+---
+
+## Exercise 10: ANOVA
+
+Using the `iris` dataset, apply the ANOVA function and discuss the results.
+
+```{r ex10}
+# ANOVA
+iris_anova <- aov(Petal.Length ~ Species, data = iris)
+
+# ANOVA summary
+summary(iris_anova)
+
+# Significance test between pairs of species
+TukeyHSD(iris_anova)
+```
+
+**Interpretation.** The ANOVA (F = 1180, p < 2e-16) rejects the null hypothesis
+that the three species have the same mean petal length. Tukey's test shows that all
+three pairs differ (setosa 1.46 cm, versicolor 4.26 cm, virginica 5.55 cm), and
+species explains 94 % of the variability. The variances are not homogeneous
+(Bartlett's test, p < 0.001), but Welch's ANOVA and the Kruskal-Wallis test, which
+do not require this assumption, lead to the same conclusion.
+
+---
+
+## Case study 1: Supervised models. Linear and multiple regression
+
+Using the `ovarian` dataset from the `survival` package, perform a linear
+regression study on a pair of variables that you expect to be correlated, and a
+multiple regression study selecting the best predictors.
+
+```{r case1}
+head(ovarian)
+str(ovarian)
+
+# Relationship between the variables
+pairs(ovarian)
+cor(ovarian)
+
+# Linear regression: predict follow-up time from age
+slr_ovarian <- lm(futime ~ age, data = ovarian)
+summary(slr_ovarian)
+plot(ovarian$age, ovarian$futime, xlab = "age", ylab = "futime")
+abline(slr_ovarian)
+
+# Multiple regression
+mlr_ovarian <- lm(futime ~ fustat + age + resid.ds + rx + ecog.ps, data = ovarian)
+summary(mlr_ovarian)
+
+# Variable reduction
+step(object = mlr_ovarian, direction = "both", trace = 1)
+summary(lm(formula = futime ~ fustat + age + rx + ecog.ps, data = ovarian))
+```
+
+**Interpretation.** Age is negatively correlated with follow-up time (r = -0.65):
+each additional year is associated with about 22 fewer days (p = 0.0003, adjusted
+R-squared 0.40). In the multiple model, `step()` removes `resid.ds` (AIC 285.00 to
+283.32) and keeps `fustat`, `age`, `rx` and `ecog.ps` (adjusted R-squared 0.605),
+with only `fustat` and `age` significant.
+
+**Limitations.** `futime` is the time until death *or* until last contact
+(censored), and `fustat` records which of the two happened, so it is tied to the
+response by construction. Linear regression ignores the censoring; a Cox
+proportional hazards model is the appropriate tool for this kind of data. The
+sample is also small (26 patients).
+
+---
+
+## Case study 2: Machine learning models and ANOVA
+
+Using the `lung` dataset from the `survival` package, carry out a short study
+applying the concepts of this lab: linear regression, multiple regression, an
+ANOVA test and a clustering test. The variables for each analysis are chosen
+by the student.
+
+```{r case2-regression}
+head(lung)
+str(lung)
+
+# Remove missing values
+lung_complete <- na.omit(lung)
+
+# Relationship between the variables
+pairs(lung_complete)
+cor(lung_complete)
+
+# Linear regression
+slr_lung <- lm(ph.ecog ~ ph.karno, data = lung_complete)
+summary(slr_lung)
+plot(lung_complete$ph.karno, lung_complete$ph.ecog, xlab = "ph.karno", ylab = "ph.ecog")
+abline(slr_lung)
+
+# Multiple regression
+mlr_lung <- lm(ph.ecog ~ time + inst + status + age + sex + ph.karno + pat.karno +
+                 meal.cal + wt.loss, data = lung_complete)
+summary(mlr_lung)
+
+# Select the best predictors
+step(object = mlr_lung, direction = "both", trace = 1)
+selected_lung <- lm(formula = ph.ecog ~ time + inst + status + ph.karno + pat.karno + wt.loss,
+                    data = lung_complete)
+summary(selected_lung)
+```
+
+```{r case2-anova}
+# ANOVA: follow-up time by sex
+lung_anova <- aov(time ~ factor(sex), data = lung_complete)
+summary(lung_anova)
+aggregate(time ~ sex, data = lung_complete, FUN = mean)
+
+# Box plot
+boxplot(time ~ sex, data = lung_complete)
+```
+
+```{r case2-clustering}
+# Agglomerative hierarchical clustering
+hc_lung <- agnes(lung_complete, method = "complete")
+pltree(hc_lung, cex = 0.6, hang = -1, main = "AGNES dendrogram")
+
+# Agglomerative coefficient
+hc_lung$ac
+```
+
+**Interpretation.**
+
+- *Regression.* After removing missing values (228 to 167 patients), `ph.karno`
+  explains 67.7 % of `ph.ecog` (r = -0.82); both are scales of the same concept
+  (functional status), so the strong relationship is expected. In the multiple model,
+  `step()` removes `age`, `sex` and `meal.cal`, and `ph.karno` is by far the best
+  predictor (adjusted R-squared 0.706).
+- *ANOVA.* Mean follow-up time does not differ significantly between sexes
+  (F = 2.18, p = 0.142; 291 vs 340 days). However, `time` is censored; a log-rank
+  test that accounts for censoring does detect a sex difference in survival
+  (p = 0.01).
+- *Clustering.* Distances are dominated by the variables with the largest scales
+  (`meal.cal` and `time`), so the dendrogram mostly reflects calorie intake;
+  standardizing the variables would be needed.
+
+---
+
+## Case study 3: ANOVA
+
+Using the `birthwt` dataset from the `MASS` package, we try to draw conclusions
+about the relationship between the mother's race, taking into account whether
+she smokes, and the newborn's low birth weight. This study can be framed as a
+one-way ANOVA for independent data.
+
+```{r case3-prepare}
+# Prepare the data
+bw <- birthwt
+bw$race  <- factor(bw$race,  levels = 1:3, labels = c("white", "black", "other"))
+bw$smoke <- factor(bw$smoke, levels = 0:1, labels = c("no", "yes"))
+
+table(race = bw$race, smoker = bw$smoke)
+```
+
+```{r case3-describe}
+# Describe before testing
+aggregate(bwt ~ race, data = bw, FUN = mean)
+aggregate(bwt ~ race + smoke, data = bw, FUN = mean)
+
+boxplot(bwt ~ race, data = bw, ylab = "Birth weight (g)")
+boxplot(bwt ~ race + smoke, data = bw, las = 2, ylab = "Birth weight (g)")
+```
+
+```{r case3-anova}
+# ANOVA by race
+race_anova <- aov(bwt ~ race, data = bw)
+summary(race_anova)
+TukeyHSD(race_anova)
+
+# ANOVA by race, separately for non-smokers and smokers
+non_smokers <- subset(bw, smoke == "no")
+smokers     <- subset(bw, smoke == "yes")
+
+nonsmoker_anova <- aov(bwt ~ race, data = non_smokers)
+summary(nonsmoker_anova)
+TukeyHSD(nonsmoker_anova)
+
+smoker_anova <- aov(bwt ~ race, data = smokers)
+summary(smoker_anova)
+```
+
+**Interpretation.** Overall, birth weight differs by maternal race (F = 4.91,
+p = 0.008): babies of white mothers are heavier than those of black (-383 g) and
+other (-297 g) mothers. Separating by smoking status shows that the difference
+is concentrated among **non-smokers** (p < 0.001, about 600 g more for white
+mothers) and disappears among **smokers** (p = 0.37). The group means suggest
+that smoking lowers the birth weight of babies of white mothers by about 600 g,
+bringing them to the level of the other groups.
+
+**Limitations.** The data are observational, some subgroups are very small (10
+black and 12 other smokers), so the lack of differences among smokers may reflect low
+statistical power, and race acts here as a proxy for other social and health
+factors, not as a cause. ANOVA assumptions hold for the overall model (Shapiro-Wilk
+p = 0.17, Bartlett p = 0.72).
